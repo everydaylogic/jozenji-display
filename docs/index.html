@@ -5,10 +5,31 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0f1115">
 <meta name="robots" content="noindex">
-<title>今日の予定</title>
+<title>今日の予定｜定禅寺カレンダー（Claude版）</title>
+<meta name="apple-mobile-web-app-title" content="定禅寺Claude版">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
+<script>
+// 表示（自動・ライト・ダーク）。選んだものはこの端末に保存する（今日の画面と月間カレンダーで共通）。
+// 自動は端末のライト／ダークに合わせる。描く前に決めて、白黒が一瞬入れ替わらないようにする
+(function () {
+  var KEY = 'jozenji-theme', mq = window.matchMedia ? matchMedia('(prefers-color-scheme: light)') : null;
+  function pref() { try { var v = localStorage.getItem(KEY); return v === 'light' || v === 'dark' ? v : 'auto'; } catch (e) { return 'auto'; } }
+  function apply() {
+    var p = pref(), t = p === 'auto' ? (mq && mq.matches ? 'light' : 'dark') : p, r = document.documentElement;
+    var changed = r.getAttribute('data-theme') !== t;
+    r.setAttribute('data-theme', t);
+    var m = document.querySelector('meta[name="theme-color"]');
+    if (m) m.setAttribute('content', t === 'light' ? '#f4f5f7' : '#0f1115');
+    if (changed) document.dispatchEvent(new Event('themechange'));
+  }
+  window.jzTheme = { pref: pref, apply: apply, set: function (p) { try { localStorage.setItem(KEY, p); } catch (e) {} apply(); } };
+  if (mq) { if (mq.addEventListener) mq.addEventListener('change', apply); else if (mq.addListener) mq.addListener(apply); }
+  window.addEventListener('storage', function (e) { if (e.key === KEY) apply(); });   // 別のタブで変えたとき
+  apply();
+})();
+</script>
 <style>
 :root{
   --bg:#0f1115; --card:#1a1d23; --line:#2a2e36; --text:#f3f4f6; --sub:#c9ccd1; --muted:#9aa0a8;
@@ -22,7 +43,8 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--text);
   padding:max(14px,env(safe-area-inset-top)) 14px max(10px,env(safe-area-inset-bottom));gap:10px}
 body.night #app{opacity:.35}
 
-header{display:flex;align-items:flex-end;justify-content:space-between;gap:8px}
+/* 日付の数字と時計を同じ行（上の端）にそろえる。曜日・件数の行は日付の下 */
+header{display:flex;align-items:flex-start;justify-content:space-between;gap:8px}
 .date{display:flex;flex-direction:column;gap:2px}
 .date b{font-size:34px;line-height:1;font-weight:700;letter-spacing:.01em}
 .date span{font-size:14px;color:var(--sub)}
@@ -31,19 +53,42 @@ header{display:flex;align-items:flex-end;justify-content:space-between;gap:8px}
 .badge{font-size:13px;font-weight:700;border-radius:4px;padding:2px 8px}
 .badge.clinic{background:var(--clinic-bg);color:var(--clinic-text);border:1px solid #2f5d3a}
 .badge.warn{color:var(--warn);border:1px solid #5c3d1e}
-.rule{height:1px;background:var(--line);flex:none}
-.clinic-strip{display:grid;grid-template-columns:auto 1fr auto;align-items:center;column-gap:12px;
-  background:var(--clinic-bg);border-radius:8px;padding:8px 12px;white-space:nowrap}
-.clinic-strip:empty{display:none}
-.clinic-strip .h{font-size:16px;font-weight:700;color:var(--clinic-text)}
-.clinic-strip .fs{display:flex;flex-direction:column;gap:2px;min-width:0}
-.clinic-strip .f{font-size:15px;display:flex;align-items:center;gap:6px}
-.clinic-strip .f small{font-size:13px;color:var(--sub);width:2.6em}
-.clinic-strip .mk{font-weight:700;font-size:16px;width:1em;text-align:center}
-.mk.open{color:#6cc47e}.mk.am{color:#f0a457}.mk.closed,.mk.unknown{color:#6f7a75}
-.clinic-strip .f.closed,.clinic-strip .f.unknown{color:var(--muted)}
-.clinic-strip .end{font-size:12px;color:var(--muted);text-align:right;line-height:1.3}
-.clinic-strip.done .fs{opacity:.6}
+/* 警報・注意報（タップで気象庁のページ） */
+a.badge{text-decoration:none}
+.badge.alert{color:#ffd43b;border:1px solid #6b5a12;background:rgba(255,212,59,.08)}
+.badge.alert.hi{color:#fff;background:#c92a2a;border-color:#c92a2a}
+[data-theme="light"] .badge.alert{color:#8a5a00;border-color:#ecd089;background:#fff8e1}
+[data-theme="light"] .badge.alert.hi{color:#fff;background:#c92a2a;border-color:#c92a2a}
+/* 天気（気象庁の予報。今日と明日） */
+.wx{display:grid;grid-template-columns:1fr 1fr;gap:8px;flex:none}
+.wx:empty{display:none}
+.wxd{background:var(--card);border-radius:8px;padding:8px 12px;display:flex;flex-direction:column;gap:4px;min-width:0}
+.wxd .top{display:flex;align-items:center;gap:8px;min-width:0}
+.wxd .lb{font-size:13px;color:var(--muted);font-weight:700;white-space:nowrap}
+.wxd .ic{font-size:26px;line-height:1;white-space:nowrap}
+.wxd .ic small{font-size:16px;margin-left:1px}
+.wxd .tp{margin-left:auto;font-size:19px;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
+.wxd .tp .hi{color:#ff8a80}.wxd .tp .lo{color:#74c0fc}.wxd .tp i{font-style:normal;color:var(--muted);font-weight:400;margin:0 3px}
+.wxd .tx{font-size:13px;color:var(--sub);overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.wxd .pp{display:flex;gap:12px;font-size:13px;color:var(--muted);white-space:nowrap;font-variant-numeric:tabular-nums}
+.wxd .pp b{color:var(--text);font-weight:700;margin-left:3px}
+.wxd .pp b.wet{color:#74c0fc}
+.wxd .pp b.none{color:var(--muted);font-weight:400}
+@media (max-width: 480px) {
+  .wx{gap:6px}
+  .wxd{padding:8px 10px}
+  .wxd .ic{font-size:22px}
+  .wxd .ic small{font-size:14px}
+  .wxd .tp{font-size:17px}
+  .wxd .tp i{margin:0 2px}
+  .wxd .pp{gap:6px;font-size:12px}
+  .wxd .pp b{margin-left:2px}
+}
+@media (max-width: 380px) {
+  .wxd{padding:8px}
+  .wxd .pp{gap:4px;font-size:11px}
+  .wxd .pp b{margin-left:1px}
+}
 
 main{flex:1;min-height:0;position:relative;overflow:hidden}
 .page{position:absolute;top:0;right:0;bottom:0;left:0;display:flex;flex-direction:column;gap:8px;transition:opacity .4s}
@@ -51,9 +96,10 @@ main{flex:1;min-height:0;position:relative;overflow:hidden}
 .sec{font-size:13px;color:var(--muted);margin:4px 2px 0}
 
 .card{display:flex;gap:12px;align-items:flex-start;background:var(--card);border-radius:8px;padding:10px 12px;flex:none}
-.card .t{width:62px;flex:none;display:flex;flex-direction:column;gap:2px}
+.card .t{width:66px;flex:none;display:flex;flex-direction:column;gap:2px}
 .card .t b{font-size:20px;line-height:1.15;font-variant-numeric:tabular-nums}
 .card .t span{font-size:12px;color:var(--muted)}
+.card .t span.op{white-space:nowrap}
 .card .m{flex:1;min-width:0;display:flex;flex-direction:column;gap:5px}
 .card .title{font-size:17px;font-weight:700;line-height:1.35;
   display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;word-break:break-word}
@@ -67,9 +113,6 @@ main{flex:1;min-height:0;position:relative;overflow:hidden}
 .card.clinic{background:var(--clinic-bg);align-items:center}
 .card.clinic .t b{color:var(--clinic-text);font-size:18px}
 
-.row{display:flex;align-items:center;gap:9px;padding:6px 10px;flex:none;min-height:34px}
-.row .when{width:66px;flex:none;font-size:13px;color:var(--sub);font-variant-numeric:tabular-nums}
-.row .name{flex:1;min-width:0;font-size:15px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 
 .compact .card{padding:7px 10px}
 .compact .card .title{-webkit-line-clamp:1;font-size:16px}
@@ -79,43 +122,208 @@ main{flex:1;min-height:0;position:relative;overflow:hidden}
 .empty{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;color:var(--sub)}
 .empty b{font-size:20px;color:var(--text)}
 
-.next{background:var(--card);border-radius:8px;padding:9px 12px;display:flex;flex-direction:column;gap:5px;flex:none}
-.next .h{font-size:13px;color:var(--muted)}
-.next .row{padding:0;min-height:22px}
-.next .row .name{font-size:14px;color:var(--sub)}
-.next .row .when{font-size:12px;width:auto;color:var(--muted)}
 
 footer{display:flex;justify-content:space-between;align-items:center;font-size:11px;color:var(--muted);gap:8px}
 footer .fl{display:flex;flex-direction:column;gap:4px;min-width:0}
 footer .fl #status{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
-.cbtn{flex:none;font-size:14px;font-weight:700;color:var(--text);background:var(--card);border:1px solid #3a3f48;
+.cbtn{flex:none;font-size:14px;font-weight:700;color:var(--text);background:var(--card);border:1px solid var(--btn-line);
   border-radius:8px;height:44px;padding:0 14px;display:inline-flex;align-items:center;text-decoration:none}
 .cbtn:focus-visible{outline:2px solid #4dabf7;outline-offset:2px}
 
-/* 横向き（スマホを横にして置いたとき）：左に日付・時計・健診・明日、右に今日の予定 */
-@media (orientation: landscape) and (max-height: 520px) {
-  #app{display:grid;grid-template-columns:236px minmax(0,1fr);
-    grid-template-rows:auto auto auto 1fr auto;
-    grid-template-areas:"head main" "clinic main" "badges main" "next main" "foot main";
-    column-gap:14px;row-gap:8px;padding:10px max(12px,env(safe-area-inset-right)) 10px max(12px,env(safe-area-inset-left))}
-  header{grid-area:head}
-  #clinic{grid-area:clinic}
-  #badges{grid-area:badges}
-  .rule{display:none}
-  main{grid-area:main;height:100%}
-  #next{grid-area:next;align-self:end;min-height:0;overflow:hidden}
-  footer{grid-area:foot}
-  .date b,.clock{font-size:30px}
-  .date span{font-size:13px}
-  .clinic-strip{grid-template-columns:auto 1fr;padding:6px 10px;row-gap:2px}
-  .clinic-strip .end{grid-column:1 / -1;text-align:left;white-space:normal !important}
-  .clinic-strip .f{font-size:14px}
-  .next .row .name{font-size:13px}
-  .card .title{font-size:16px}
-}
 .pager{display:flex;gap:5px}
 .pager i{width:7px;height:7px;border-radius:50%;background:#3a3f48}
 .pager i.on{background:var(--sub)}
+
+/* 天気（今日・明日）と健診を1段に並べる。幅の狭いスマホでは縦に積む */
+.top3{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:8px;flex:none}
+.top3 .wx{gap:8px}
+@media (max-width: 559px) { .top3{display:flex;flex-direction:column} }
+/* 健診：「女性 午前のみ　男性 午前・午後」。緑＝午前・午後、黄＝午前のみ、灰＝休診（月間カレンダーと同じ色） */
+.ctab{display:flex;align-items:center;gap:14px;background:var(--clinic-bg);border-radius:8px;padding:9px 14px;white-space:nowrap}
+.ctab:empty{display:none}
+.ctab .h{font-size:15px;font-weight:700;color:var(--clinic-text)}
+.ctab .fs{display:flex;flex-wrap:wrap;column-gap:16px;row-gap:2px;min-width:0}
+.ctab .f{font-size:15px;color:var(--sub)}
+.ctab .f b{margin-left:6px;font-weight:700}
+.ctab .full{color:#6cc47e}.ctab .am{color:#e6b84c}.ctab .shut{color:#7d8784;font-weight:400}
+/* タブレットでは天気の横の狭い欄なので、女性・男性を2行に */
+@media (min-width: 560px) { .top3 .ctab{flex-direction:column;align-items:flex-start;justify-content:center;gap:4px}
+  .top3 .ctab .fs{flex-direction:column} .top3 .ctab .f{font-size:16px} }
+/* 「今日」「これからの1週間」の見出し */
+.sech{display:flex;align-items:center;gap:10px;font-size:15px;font-weight:700;color:var(--sub);flex:none;margin:2px 2px 0}
+.sech::after{content:"";flex:1;height:1px;background:var(--line)}
+.sech small{font-size:12px;font-weight:400;color:var(--muted)}
+/* これからの1週間。今日の予定は中身の高さだけ取り、残りをこちらに使う */
+main{flex:0 0 auto}
+#ahead{flex:1;min-height:0;overflow:hidden;display:flex;flex-direction:column;gap:2px;margin-top:8px}
+#ahead:empty{display:none}
+.dayg{display:flex;flex-direction:column;gap:1px;flex:none}
+.dayh{display:flex;align-items:baseline;gap:8px;font-size:14px;font-weight:700;color:var(--sub);
+  border-bottom:1px solid var(--line);padding:6px 4px 3px}
+.dayh.sun{color:#ff8a80}.dayh.sat{color:#74c0fc}
+.dayh .cl{margin-left:auto;font-size:12px;font-weight:400;color:var(--muted)}
+.arow{display:flex;align-items:center;gap:9px;padding:4px 4px;min-height:28px}
+.arow .when{width:58px;flex:none;font-size:13px;color:var(--sub);font-variant-numeric:tabular-nums}
+.arow .name{flex:1;min-width:0;font-size:15px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.arow .vn{flex:none;max-width:34%;font-size:12px;color:var(--muted);overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.anone,.amore{font-size:13px;color:var(--muted);padding:3px 4px 3px 71px}
+/* 横向きのタブレット・パソコン：左に今日、右にこれからの1週間 */
+@media (orientation: landscape) and (min-height: 521px) {
+  #app{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);
+    grid-template-rows:auto auto auto auto auto minmax(0,1fr) auto;
+    grid-template-areas:"head ahead" "top3 ahead" "badges ahead" "majors ahead" "todayh ahead" "main ahead" "foot foot";
+    column-gap:22px;row-gap:10px}
+  header{grid-area:head} .top3{grid-area:top3} #badges{grid-area:badges} #majors{grid-area:majors}
+  #todayh{grid-area:todayh} main{grid-area:main;height:auto !important} footer{grid-area:foot}
+  #ahead{grid-area:ahead;background:var(--card);border-radius:10px;padding:12px 16px;margin-top:0}
+  .wxd{padding:8px 10px}
+  .wxd .top{gap:5px}
+  .wxd .ic{font-size:22px}
+  .wxd .ic small{font-size:13px}
+  .wxd .tp{font-size:17px}
+  .wxd .pp{gap:6px;font-size:12px}
+  .wxd .pp b{margin-left:2px}
+  .ctab{padding:8px 12px}
+  .dayh{font-size:16px;padding-top:8px}
+  .dayh .cl{font-size:13px}
+  .arow{min-height:32px}
+  .arow .when{width:62px;font-size:14px}
+  .arow .name{font-size:16px}
+  .arow .vn{font-size:13px}
+  .anone,.amore{padding-left:75px}
+}
+/* 横向き（スマホを横にして置いたとき）：左に日付・時計・天気・健診、右に今日とこれからの予定 */
+@media (orientation: landscape) and (max-height: 520px) {
+  #app{display:grid;grid-template-columns:236px minmax(0,1fr);
+    grid-template-rows:auto auto auto auto 1fr auto;
+    grid-template-areas:"head majors" "top3 todayh" "top3 main" "top3 ahead" "badges ahead" "foot foot";
+    column-gap:14px;row-gap:6px;padding:10px max(12px,env(safe-area-inset-right)) 10px max(12px,env(safe-area-inset-left))}
+  header{grid-area:head} .top3{grid-area:top3;display:flex;flex-direction:column;gap:6px;align-self:start}
+  #badges{grid-area:badges} #majors{grid-area:majors;align-self:start} #todayh{grid-area:todayh} main{grid-area:main;align-self:start} footer{grid-area:foot}
+  #ahead{grid-area:ahead;margin-top:0}
+  /* 左の列は狭いので、天気は今日・明日を縦に並べ、天気の文は省く（絵・気温・降水確率だけ） */
+  .top3 .wx{grid-template-columns:1fr;gap:4px}
+  .wxd{padding:5px 10px;gap:2px}
+  .wxd .top{gap:6px}
+  .wxd .lb{font-size:12px}
+  .wxd .ic{font-size:18px}
+  .wxd .ic small{font-size:12px}
+  .wxd .tp{font-size:15px}
+  .wxd .tx{display:none}
+  .wxd .pp{gap:8px;font-size:12px}
+  .ctab{padding:5px 10px}
+  .top3 .ctab{flex-direction:column;align-items:flex-start;gap:3px}
+  .top3 .ctab .fs{flex-direction:column}
+  .ctab .f{font-size:14px}
+  .date b,.clock{font-size:30px}
+  .date span{font-size:13px}
+  .card .title{font-size:16px}
+}
+/* スマホ（縦・横とも）：1画面に収めず、縦にスクロールして今日とこれからの1週間を全部見せる。
+   タブレット・パソコンは、つけっぱなしの掲示用に1画面に収める */
+@media (max-width: 600px), (orientation: landscape) and (max-height: 520px) {
+  html,body{height:auto;overflow:visible}
+  #app{height:auto;min-height:100vh;min-height:100dvh}
+  main{height:auto !important;overflow:visible}
+  .page{position:static}
+  .empty{height:auto;padding:18px 0}
+  #ahead{flex:none;overflow:visible;padding-bottom:8px}
+  footer{position:sticky;bottom:0;z-index:2;background:var(--bg);padding:8px 0 max(4px,env(safe-area-inset-bottom));margin-top:auto}
+}
+
+/* ===== 白ベース（ライト） ===== */
+:root{--btn-line:#3a3f48}
+:root[data-theme="light"]{
+  --bg:#f4f5f7; --card:#ffffff; --line:#dde1e6; --text:#1b1f24; --sub:#454b53; --muted:#6b727c;
+  --clinic-bg:#e8f5ec; --clinic-text:#1f7a3a; --warn:#c25e00; --btn-line:#ccd1d7;
+}
+[data-theme="light"] body.night #app{opacity:1}
+[data-theme="light"] .badge.clinic{border-color:#b9dfc2}
+[data-theme="light"] .badge.warn{border-color:#f1c9a0;background:#fff6ec}
+[data-theme="light"] .wxd,[data-theme="light"] .card,[data-theme="light"] .ctab{box-shadow:0 1px 2px rgba(0,0,0,.07)}
+[data-theme="light"] .wxd .tp .hi{color:#d9480f}
+[data-theme="light"] .wxd .tp .lo,[data-theme="light"] .wxd .pp b.wet{color:#1c7ed6}
+[data-theme="light"] .tag,[data-theme="light"] .cbtn{border-color:var(--btn-line)}
+[data-theme="light"] .card.now{background:#e8f2fd;outline-color:#a5c8ef}
+[data-theme="light"] .tag.now{color:#fff;background:#1c7ed6;border-color:#1c7ed6}
+[data-theme="light"] .pager i{background:#ccd1d7}
+[data-theme="light"] .ctab .full{color:#2b8a3e}
+[data-theme="light"] .ctab .am{color:#a86400}
+[data-theme="light"] .ctab .shut{color:#868e96}
+[data-theme="light"] .dayh.sun{color:#e03131}
+[data-theme="light"] .dayh.sat{color:#1c7ed6}
+[data-theme="light"] #ahead{box-shadow:0 1px 2px rgba(0,0,0,.07)}
+/* スマホ：画面下の帯はボタンだけ。更新日時は1週間の一覧の下に出す */
+.stline{display:none}
+@media (max-width: 600px), (orientation: landscape) and (max-height: 520px) {
+  footer .fl{display:none}
+  .stline{display:block;font-size:11px;color:var(--muted);padding:10px 2px 4px;text-align:center}
+}
+
+/* 「◐ 表示」ボタンとメニュー */
+.thm{position:relative;flex:none;display:flex}
+.thbtn{font:inherit;font-size:14px;font-weight:700;color:var(--sub);background:var(--card);border:1px solid var(--btn-line);border-radius:8px;padding:7px 12px;cursor:pointer;white-space:nowrap}
+.thbtn:focus-visible,.thmenu button:focus-visible{outline:2px solid #4dabf7;outline-offset:2px}
+.thmenu{position:absolute;right:0;bottom:calc(100% + 8px);min-width:210px;background:var(--card);border:1px solid var(--btn-line);border-radius:12px;
+  padding:6px;box-shadow:0 8px 24px rgba(0,0,0,.35);display:flex;flex-direction:column;z-index:20}
+.thmenu[hidden]{display:none}
+.thmenu button{display:flex;align-items:center;gap:10px;font:inherit;font-size:15px;color:var(--text);background:none;border:0;border-radius:8px;padding:10px 12px;text-align:left;cursor:pointer}
+.thmenu button .ck{width:16px;color:#1c7ed6;font-weight:700}
+.thmenu button small{display:block;font-size:11px;color:var(--muted)}
+.thmenu button.on{background:rgba(28,126,214,.14)}
+[data-theme="light"] .thmenu{box-shadow:0 8px 24px rgba(0,0,0,.14)}
+/* 白ベースの夜：白いまま薄くすると見づらいので、上から暗くかぶせる */
+[data-theme="light"] body.night::after{content:"";position:fixed;inset:0;background:rgba(0,0,0,.55);pointer-events:none;z-index:50}
+
+/* 画面下：左に「◐ 表示」、右に「月間 ›」（月間カレンダーの「‹ 今日」と同じ位置）。タブレットは真ん中に更新日時 */
+footer .thm{order:-1}
+footer .fl{flex:1;align-items:center}
+footer .thmenu{left:0;right:auto}
+/* これからの1週間：明日は今日に近い大きさ、明後日以降は小さく控えめに */
+.dayg.tmr{margin-bottom:6px}
+.dayg.tmr .dayh{font-size:16px;color:var(--text)}
+.dayg.tmr .arow{min-height:34px}
+.dayg.tmr .arow .when{font-size:15px;color:var(--text);font-weight:700}
+.dayg.tmr .arow .name{font-size:17px;font-weight:700}
+.dayg.tmr .arow .vn{font-size:13px}
+.dayg:not(.tmr) .dayh{font-size:13px}
+.dayg:not(.tmr) .arow{min-height:24px;padding:2px 4px}
+.dayg:not(.tmr) .arow .when{font-size:12px;color:var(--muted)}
+.dayg:not(.tmr) .arow .name{font-size:13px;color:var(--sub)}
+.dayg:not(.tmr) .arow .vn{font-size:11px}
+
+/* 1週間の健診の色：今日の欄・月間と同じ意味（緑＝午前・午後、黄＝午前のみ、灰＝休診）。明後日以降は控えめ、明日ははっきり */
+.dayh .cl b{font-weight:400}
+.dayh .cl .full{color:#5c9e6c}
+.dayh .cl .am{color:#b89548}
+.dayg.tmr .dayh .cl .full{color:#6cc47e;font-weight:700}
+.dayg.tmr .dayh .cl .am{color:#e6b84c;font-weight:700}
+[data-theme="light"] .dayh .cl .full{color:#4a8a5a}
+[data-theme="light"] .dayh .cl .am{color:#a37a2a}
+[data-theme="light"] .dayg.tmr .dayh .cl .full{color:#2b8a3e}
+[data-theme="light"] .dayg.tmr .dayh .cl .am{color:#a86400}
+/* 定禅寺通りの大きな祭りの帯（今日の欄の上） */
+:root{--major-bg:#2a2412;--major-line:#5e4b17;--major-text:#ffd24d}
+[data-theme="light"]{--major-bg:#fff5d6;--major-line:#ecd089;--major-text:#8a5a00}
+.majors{display:flex;flex-direction:column;gap:6px;flex:none}
+.major{display:flex;align-items:center;gap:6px;background:var(--major-bg);border:1px solid var(--major-line);border-radius:8px;padding:8px 12px}
+.major .mt{font-size:17px;line-height:1.3}
+.major .mt::before{content:"★ ";color:var(--major-text)}
+.major .ms{font-size:13px;color:var(--sub)}
+.major .mw{color:var(--major-text);font-size:15px}
+.major .nw{white-space:nowrap}
+.arow .when{white-space:nowrap;min-width:fit-content}
+.arow.amajor .name{font-weight:700;color:var(--text)}
+/* 公式ページへのリンク（カードごとタップ。右端に小さな「›」） */
+a.lk{color:inherit;text-decoration:none;-webkit-tap-highlight-color:rgba(127,127,127,.15);position:relative}
+a.lk .go{align-self:center;flex:none;margin-left:auto;padding-left:4px;font-size:20px;line-height:1;color:var(--muted)}
+.major .mb{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1}
+.major .mk{font-size:13px;color:var(--sub)}
+.major .mk b{color:var(--warn)}
+.major .mapl{color:var(--text);text-decoration:underline;text-underline-offset:2px;white-space:nowrap;padding:4px 0}
+.arow.amajor .name::before{content:"★ ";color:var(--major-text)}
+/* 祝日名 */
+.dayh .hol{font-size:12px;font-weight:400}
 </style>
 </head>
 <body>
@@ -124,13 +332,16 @@ footer .fl #status{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
     <div class="date"><b id="d">--/--</b><span id="w">読み込み中…</span></div>
     <div class="clock" id="clock">--:--</div>
   </header>
-  <div class="clinic-strip" id="clinic"></div>
+  <div class="top3"><div class="wx" id="wx"></div><div class="ctab" id="clinic"></div></div>
   <div class="badges" id="badges"></div>
-  <div class="rule"></div>
+  <div class="majors" id="majors" style="display:none"></div>
+  <div class="sech" id="todayh">今日</div>
   <main id="main"></main>
-  <div id="next"></div>
+  <div id="ahead"></div>
+  <div class="stline" id="stline"></div>
   <footer>
-    <div class="fl"><span class="pager" id="pager"></span><span id="status">定禅寺通りイベントカレンダー</span></div>
+    <div class="fl"><span class="pager" id="pager"></span><span id="status"></span></div>
+    <div class="thm"><button class="thbtn" id="thbtn" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="thmenu">◐ 表示</button><div class="thmenu" id="thmenu" role="menu" aria-label="表示" hidden><button type="button" role="menuitemradio" data-v="auto"><span class="ck"></span><span>自動<small>端末の設定に合わせる</small></span></button><button type="button" role="menuitemradio" data-v="light"><span class="ck"></span><span>ライト</span></button><button type="button" role="menuitemradio" data-v="dark"><span class="ck"></span><span>ダーク</span></button></div></div>
     <a class="cbtn" id="calbtn" href="calendar.html">月間 ›</a>
   </footer>
 </div>
@@ -140,20 +351,52 @@ footer .fl #status{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
   // ===== 設定 =====
   const DATA_URL = 'events.json';
   const REFETCH_MIN = 30;          // 予定を取り直す間隔（分）
+  // スマホはスクロールで見せる（CSS の同じ条件と合わせる）
+  const SCROLL_MQ = '(max-width: 600px), (orientation: landscape) and (max-height: 520px)';
   const PAGE_SEC = 12;             // 1画面に収まらないときの切り替え間隔（秒）
   const NIGHT = [23, 6];           // この時間帯は画面を暗くする（時）
+  // 夜に暗くするか。タブレットの置きっぱなし用だった機能。各自のスマホで見る使い方になったので止めている（true で戻る）
+  const DIM_AT_NIGHT = false;
   const DAILY_RELOAD_HOUR = 4;     // 毎日この時刻にページを読み直す（時）
   const CACHE_KEY = 'jozenji-events-v1';
+  // 天気：気象庁の宮城県の予報。天気・降水確率は「東部」、気温は「仙台」
+  const WX_URL = 'https://www.jma.go.jp/bosai/forecast/data/forecast/040000.json';
+  const WX_AREA = '040010', WX_CITY = '34392';
+  const WX_CACHE_KEY = 'jozenji-weather-v1';
+  // 今日の最低気温は予報に無いので、仙台の観測（アメダス）の「0時から今までの最低」を使う。
+  // 夕方（17時の発表）からは今日の最高も予報から消えるので、観測の「今日の最高」で補う
+  const OBS_BASE = 'https://www.jma.go.jp/bosai/amedas/data/';
+  const OBS_POINT = '34392';   // 仙台
   const WEEK = ['日', '月', '火', '水', '木', '金', '土'];
 
   // テスト用: ?now=2026-11-11T08:05 と ?data=xxx.json で時刻とデータを差し替えられる
   const qs = new URLSearchParams(location.search);
   const fixedNow = qs.get('now') ? new Date(qs.get('now') + '+09:00') : null;
   const dataUrl = qs.get('data') || DATA_URL;
+  const wxUrl = qs.get('wx') || WX_URL;   // テスト用: ?wx=保存した予報.json
+
+  // 警報・注意報：気象庁の宮城県の発表（2026年5月からの新しい形式）。仙台市東部（中心部を含む）の分だけを見る
+  const ALERT_URL = qs.get('alerts') || 'https://www.jma.go.jp/bosai/warning/data/r8/040000.json';
+  const ALERT_AREA = '0410001';
+  const ALERT_PAGE = 'https://www.jma.go.jp/bosai/warning/#area_type=class20s&area_code=0410001';
+  // 出すもの：警報以上はすべて（海の波浪・高潮は除く）、注意報は大雨・大雪・強風・風雪・雷。数字が大きいほど重い
+  const ALERT_NAMES = {
+    '33': ['大雨特別警報', 4], '43': ['大雨危険警報', 3], '03': ['大雨警報', 2], '10': ['大雨注意報', 1],
+    '39': ['土砂災害特別警報', 4], '49': ['土砂災害危険警報', 3], '09': ['土砂災害警報', 2],
+    '35': ['暴風特別警報', 4], '05': ['暴風警報', 2], '15': ['強風注意報', 1],
+    '32': ['暴風雪特別警報', 4], '02': ['暴風雪警報', 2], '13': ['風雪注意報', 1],
+    '36': ['大雪特別警報', 4], '06': ['大雪警報', 2], '12': ['大雪注意報', 1],
+    '14': ['雷注意報', 1],
+  };
+  const ALERT_ON = ['発表', '継続', '警報から注意報', '特別警報から警報', '特別警報から注意報'];
+  let alerts = [];   // [[名前, 重さ], ...] 重い順
+  const obsUrl = qs.get('obs');            // テスト用: ?obs=保存した観測.json
   // テスト用のパラメータは月間カレンダーへのリンクにも引き継ぐ
   if (fixedNow || qs.get('data')) document.getElementById('calbtn').href = 'calendar.html' + location.search;
 
   let data = null, lastFetchOk = null, fetchFailed = false, pageIdx = 0, pageTimer = null, lastKey = '';
+  let wx = null;   // { published, days: { 'YYYY-MM-DD': { weather, code, pops:{'06':10,...}, popDay, max, min } } }
+  let obs = null;  // { date: 'YYYY-MM-DD', at: 'YYYYMMDDhhmmss', max, min }  仙台の今日の観測
 
   // 端末の時刻設定に関係なく日本時間で扱う
   function nowJST() {
@@ -164,6 +407,38 @@ footer .fl #status{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
   }
   const pad = n => String(n).padStart(2, '0');
   const iso = (y, m, d) => `${y}-${pad(m)}-${pad(d)}`;
+  // ===== 日本の祝日 =====
+  // 内閣府「国民の祝日」の決まりから計算する（外のデータに頼らない）。春分・秋分の日は1980〜2099年の近似式。
+  // 振替休日（祝日が日曜なら、次の祝日でない日）と、国民の休日（祝日にはさまれた平日）も含む
+  const holidayCache = {};
+  const dowOfIso = s => { const [y, m, d] = s.split('-').map(Number); return new Date(Date.UTC(y, m - 1, d)).getUTCDay(); };
+  function holidaysOf(y) {
+    if (holidayCache[y]) return holidayCache[y];
+    const H = {}, at = (m, d) => `${y}-${pad(m)}-${pad(d)}`;
+    const nthMonday = (m, n) => { const w = new Date(Date.UTC(y, m - 1, 1)).getUTCDay(); return 1 + ((8 - w) % 7) + (n - 1) * 7; };
+    [[1, 1, '元日'], [2, 11, '建国記念の日'], [2, 23, '天皇誕生日'], [4, 29, '昭和の日'], [5, 3, '憲法記念日'], [5, 4, 'みどりの日'],
+     [5, 5, 'こどもの日'], [8, 11, '山の日'], [11, 3, '文化の日'], [11, 23, '勤労感謝の日']].forEach(([m, d, n]) => { H[at(m, d)] = n; });
+    H[at(1, nthMonday(1, 2))] = '成人の日';
+    H[at(7, nthMonday(7, 3))] = '海の日';
+    H[at(9, nthMonday(9, 3))] = '敬老の日';
+    H[at(10, nthMonday(10, 2))] = 'スポーツの日';
+    const k = Math.floor((y - 1980) / 4);
+    H[at(3, Math.floor(20.8431 + 0.242194 * (y - 1980)) - k)] = '春分の日';
+    H[at(9, Math.floor(23.2488 + 0.242194 * (y - 1980)) - k)] = '秋分の日';
+    Object.keys(H).forEach(d => {   // 国民の休日
+      const mid = addDays(d, 1);
+      if (!H[mid] && H[addDays(d, 2)] && dowOfIso(mid) !== 0) H[mid] = '国民の休日';
+    });
+    Object.keys(H).sort().forEach(d => {   // 振替休日
+      if (dowOfIso(d) !== 0) return;
+      let x = addDays(d, 1);
+      while (H[x]) x = addDays(x, 1);
+      H[x] = '振替休日';
+    });
+    return (holidayCache[y] = H);
+  }
+  const holidayName = ds => holidaysOf(+ds.slice(0, 4))[ds] || '';
+
   function addDays(isoDate, n) {
     const [y, m, d] = isoDate.split('-').map(Number);
     const t = new Date(Date.UTC(y, m - 1, d + n));
@@ -178,21 +453,33 @@ footer .fl #status{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
     if (!times.length) return null;
     let main = times[0], label = '', end = null;
     const kaien = s.indexOf('開演');
+    // 開場の時刻（Rensa の「開場 / 開演」や「開場17:30」）。車が来はじめる目安として出す
+    let open = null;
+    const om = s.match(/開場\s*(\d{1,2})[:：](\d{2})/);
+    if (om) open = { h: +om[1], m: +om[2] };
     if (/開場/.test(s) && kaien >= 0) {
       const after = times.find(t => t.i > kaien) || times.filter(t => t.i < kaien).pop();
       if (after) main = after; label = '開演';
     } else if (kaien >= 0) label = '開演';
     // Rensa の「開場 / 開演」形式（例: 17:00 / 18:00）は後ろが開演
     const slash = s.match(/(\d{1,2})[:：](\d{2})\s*[\/／]\s*(\d{1,2})[:：](\d{2})/);
-    if (slash && kaien < 0) { main = { h: +slash[3], m: +slash[4] }; label = '開演'; }
+    if (slash && kaien < 0) { main = { h: +slash[3], m: +slash[4] }; open = { h: +slash[1], m: +slash[2] }; label = '開演'; }
     const rng = s.match(/(\d{1,2})[:：](\d{2})\s*[〜~\-－ー]\s*(\d{1,2})[:：](\d{2})/);
-    if (rng) { main = { h: +rng[1], m: +rng[2] }; end = { h: +rng[3], m: +rng[4] }; label = `〜${rng[3]}:${rng[4]}`; }
+    if (rng) { main = { h: +rng[1], m: +rng[2] }; end = { h: +rng[3], m: +rng[4] }; label = `〜${hm(end)}`; }
+    if (open && open.h * 60 + open.m >= main.h * 60 + main.m) open = null;   // 開演より後の「開場」は取り違えなので出さない
     const multi = (s.match(/[①②③④]/g) || []).length;
     if (multi > 1) label = `ほか${multi - 1}回`;
     if (/最終日/.test(s)) return null; // 会期ものの注記は時刻扱いしない
-    return { h: main.h, m: main.m, end, label };
+    return { h: main.h, m: main.m, end, label, open };
   }
   const mins = t => t.h * 60 + t.m;
+  // 24時を過ぎる時刻（Rensa の深夜公演の「26:00」など）は「深夜2:00」と出す
+  const hm = t => t.h >= 24 ? `深夜${t.h - 24}:${pad(t.m)}` : `${t.h}:${pad(t.m)}`;
+  // 日ごとに時間が違う催し（光のページェントの点灯時間など）は、その日の時間を使う
+  const timeOn = (e, day) => (e.dt && e.dt[day]) || e.time;
+  // 定禅寺通りの大きな祭り。今日の画面の上に帯で出すので、今日の欄には並べない
+  const MAJOR_AHEAD = 7;   // 何日前から帯で予告するか
+  const venueShort = v => (v || '').replace(/[（(].*$/, '').trim();
 
   function el(tag, cls, text) {
     const e = document.createElement(tag);
@@ -212,8 +499,20 @@ footer .fl #status{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
     const S = srcMap();
     const evs = (data && data.events) || [];
     const clinic = [], timed = [], ongoing = [];
+    // 前の日の深夜公演（「26:00」など）は、日付が変わってから朝6時まで、今日の欄にも出す（「昨夜から」と添える）
+    const yesterday = addDays(today, -1);
+    if (nowMin < 360) for (const e of evs) {
+      if (e.major || e.start !== yesterday || e.end !== yesterday) continue;
+      const t = parseTime(timeOn(e, yesterday));
+      if (!t || t.h < 24) continue;
+      const src = S[e.s] || { color: '#adb5bd', kind: 'event', name: e.s };
+      const now2 = nowMin + 1440;
+      const endMin = t.end ? mins(t.end) : mins(t) + 150;
+      timed.push({ ...e, color: src.color, srcName: src.name, t, late: true,
+                   past: now2 > endMin, now: now2 <= endMin && now2 >= mins(t) });
+    }
     for (const e of evs) {
-      if (!(e.start <= today && today <= e.end)) continue;
+      if (!(e.start <= today && today <= e.end) || e.major) continue;
       const src = S[e.s] || { color: '#adb5bd', kind: 'event', name: e.s };
       const item = { ...e, color: src.color, srcName: src.name };
       if (src.kind === 'clinic') {
@@ -221,7 +520,7 @@ footer .fl #status{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
         item.past = !!(ct && ct.end && nowMin > mins(ct.end));
         clinic.push(item); continue;
       }
-      const t = parseTime(e.time);
+      const t = parseTime(timeOn(e, today));
       if (e.start === e.end) {
         item.t = t;
         if (t) {
@@ -237,16 +536,30 @@ footer .fl #status{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
         ongoing.push(item);
       }
     }
-    timed.sort((a, b) => (a.t ? mins(a.t) : 9999) - (b.t ? mins(b.t) : 9999));
+    timed.sort((a, b) => (a.late ? -1 : 0) - (b.late ? -1 : 0) || (a.t ? mins(a.t) : 9999) - (b.t ? mins(b.t) : 9999));
     ongoing.sort((a, b) => a.end.localeCompare(b.end));
     return { clinic, timed, ongoing };
   }
 
+  // 公式ページがある予定は、カードごとタップで開く（別の画面で開き、閉じると戻る）
+  function linkTo(node, url) {
+    if (!url) return node;
+    const a = el('a', node.className + ' lk');
+    a.href = url; a.target = '_blank'; a.rel = 'noopener';
+    a.append(...node.childNodes);
+    a.append(el('span', 'go', '›'));
+    return a;
+  }
   function cardFor(item) {
+    return linkTo(cardBody(item), item.url);
+  }
+  function cardBody(item) {
     const c = el('div', 'card' + (item.past ? ' past' : '') + (item.now ? ' now' : ''));
     const t = el('div', 't');
-    t.append(el('b', '', item.t ? `${item.t.h}:${pad(item.t.m)}` : '終日'));
+    t.append(el('b', '', item.t ? hm(item.t) : '終日'));
+    if (item.late) t.append(el('span', '', '昨夜から'));
     if (item.t && item.t.label) t.append(el('span', '', item.t.label));
+    if (item.t && item.t.open) t.append(el('span', 'op', `開場 ${hm(item.t.open)}`));
     const m = el('div', 'm');
     m.append(el('div', 'title', item.title));
     const v = el('div', 'venue'); v.append(dot(item.color), el('span', '', item.venue || item.srcName));
@@ -268,8 +581,12 @@ footer .fl #status{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
     return c;
   }
   function rowFor(item) {
-    const r = el('div', 'row');
-    r.append(dot(item.color), el('span', 'when', item.t && item.t.end ? `${item.t.h}:${pad(item.t.m)}〜` : item.when), el('span', 'name', item.title));
+    return linkTo(rowBody(item), item.url);
+  }
+  function rowBody(item) {
+    const r = el('div', 'arow');
+    r.append(el('span', 'when', item.t && item.t.end ? `${hm(item.t)}〜` : item.when), dot(item.color),
+      el('span', 'name', item.title), el('span', 'vn', shortVenue(item.s, srcMap())));
     return r;
   }
 
@@ -323,17 +640,21 @@ footer .fl #status{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
     const today = iso(n.y, n.mo, n.d);
     const nowMin = n.h * 60 + n.mi;
     document.getElementById('clock').textContent = `${n.h}:${pad(n.mi)}`;
-    document.body.classList.toggle('night', NIGHT[0] > NIGHT[1] ? (n.h >= NIGHT[0] || n.h < NIGHT[1]) : (n.h >= NIGHT[0] && n.h < NIGHT[1]));
+    document.body.classList.toggle('night', DIM_AT_NIGHT && (NIGHT[0] > NIGHT[1] ? (n.h >= NIGHT[0] || n.h < NIGHT[1]) : (n.h >= NIGHT[0] && n.h < NIGHT[1])));
     // 中身は日付・分単位の状態が変わったときだけ作り直す
-    const key = `${today}|${Math.floor(nowMin / 5)}|${data ? data.generated_at : ''}|${fetchFailed}`;
+    const key = `${today}|${Math.floor(nowMin / 5)}|${data ? data.generated_at : ''}|${fetchFailed}|${wx ? wx.published : ''}|${obs ? obs.at : ''}`;
     if (!force && key === lastKey) return;
     lastKey = key;
 
     document.getElementById('d').textContent = `${n.mo}/${n.d}`;
     const { clinic, timed, ongoing } = classify(today, nowMin);
     const total = timed.length + ongoing.length;
+    renderWx(today, n);
     renderClinic(today, n);
-    document.getElementById('w').textContent = data ? `${WEEK[n.wd]}曜日 · 今日の予定 ${total}件` : `${WEEK[n.wd]}曜日`;
+    renderMajors(today);
+    const hol = holidayName(today);
+    const wtxt = `${WEEK[n.wd]}曜日${hol ? `（${hol}）` : ''}`;
+    document.getElementById('w').textContent = data ? `${wtxt} · 今日の予定 ${total}件` : wtxt;
 
     const badges = document.getElementById('badges');
     badges.textContent = '';
@@ -341,10 +662,13 @@ footer .fl #status{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
     if (!data) badges.append(el('span', 'badge warn', '予定を読み込めません'));
     else if (fetchFailed) badges.append(el('span', 'badge warn', 'オフライン（前回のデータ）'));
     else if (stale) badges.append(el('span', 'badge warn', 'データが古くなっています'));
+    for (const [name, lv] of alerts) {
+      const a = el('a', `badge alert${lv >= 2 ? ' hi' : ''}`, name);
+      a.href = ALERT_PAGE; a.target = '_blank'; a.rel = 'noopener';
+      badges.append(a);
+    }
     badges.style.display = badges.children.length ? '' : 'none';
 
-    // 明日の予定（一覧の高さが決まるよう、先に作る）
-    renderNext(today);
 
     const blocks = [];
     clinic.forEach(c => blocks.push(clinicCard(c)));
@@ -359,67 +683,355 @@ footer .fl #status{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
       if (data) e.append(el('b', '', '今日の予定はありません'));
       else if (fetchFailed) { e.append(el('b', '', '予定を読み込めません')); e.append(el('span', '', 'Wi-Fiの接続を確認してください')); }
       else e.append(el('b', '', '読み込み中…'));
+      main.style.height = matchMedia('(orientation: landscape) and (min-height: 521px)').matches || matchMedia(SCROLL_MQ).matches ? '' : '72px';
       main.append(e);
       showPage([]);
     } else {
+      const wide = matchMedia('(orientation: landscape) and (min-height: 521px)').matches;
+      if (matchMedia(SCROLL_MQ).matches) {
+        // スマホ：ページは分けず、全部並べてスクロールで見せる
+        main.classList.remove('compact');
+        main.style.height = '';
+        main.textContent = '';
+        const page = el('div', 'page');
+        blocks.forEach(b => page.append(b));
+        main.append(page);
+        showPage([]);
+      } else {
+      if (!wide) {
+        // 縦向き・スマホ：今日の予定は中身の高さだけ（多すぎるときは画面の半分まで。入りきらない分はページを切り替えて出す）
+        main.style.height = 'auto';
+        main.textContent = '';
+        const probe = el('div', 'page'); probe.style.position = 'static';
+        blocks.forEach(b => probe.append(b));
+        main.append(probe);
+        const need = probe.getBoundingClientRect().height + 2;
+        main.textContent = '';
+        main.style.height = Math.min(need + 10, window.innerHeight * 0.45) + 'px';
+      }
       showPage(paginate(blocks));
+      }
     }
+    renderAhead(today);
 
     const st = document.getElementById('status');
-    st.textContent = data && data.data_updated_at
-      ? `定禅寺通りイベントカレンダー · 更新 ${md(data.data_updated_at.slice(0, 10))} ${data.data_updated_at.slice(11, 16)}`
-      : '定禅寺通りイベントカレンダー';
+    // 予定の更新日時と、天気の出典（気象庁）・発表時刻。天気の発表が今日なら日付は省く
+    const parts = [];
+    if (data && data.data_updated_at) parts.push(`予定 ${md(data.data_updated_at.slice(0, 10))} ${data.data_updated_at.slice(11, 16)}更新`);
+    if (wx) parts.push(`天気 気象庁 ${wx.published.slice(0, 10) === today ? '' : md(wx.published.slice(0, 10)) + ' '}${+wx.published.slice(11, 13)}時発表`);
+    st.textContent = parts.join(' · ');
+    document.getElementById('stline').textContent = st.textContent;   // スマホは一覧の下に出す
   }
 
-  // 健診（一番町健診クリニック）の今日の受付状況。カレンダー本体と同じ ○△× の表し方
-  const MARK = { open: '○', am: '△', closed: '×', unknown: '－' };
-  const MARK_TEXT = { open: '午前・午後', am: '午前のみ', closed: '休診', unknown: '予定なし' };
+  // ===== 天気 =====
+  // 気象庁の府県天気予報（JSON）を、日付ごとの天気・6時間ごとの降水確率・最高/最低気温に直す
+  function parseWx(raw) {
+    const days = {};
+    const day = t => (days[t.slice(0, 10)] ||= {});
+    const short = raw[0];
+    for (const ts of short.timeSeries) {
+      const td = ts.timeDefines;
+      for (const a of ts.areas) {
+        const c = a.area.code;
+        if (c === WX_AREA && a.weathers) td.forEach((t, i) => Object.assign(day(t), {
+          weather: a.weathers[i].replace(/\s+/g, ''), code: (a.weatherCodes || [])[i] || '' }));
+        if (c === WX_AREA && a.pops) td.forEach((t, i) => {
+          if (a.pops[i] !== '') (day(t).pops ||= {})[t.slice(11, 13)] = +a.pops[i]; });
+        if (c === WX_CITY && a.temps) {
+          // 1日に2つ並ぶ。09時が日中の最高、00時が朝の最低。
+          // ただし最高のあとに並ぶ00時は、朝が過ぎて最低の予報がない日の埋め草（最高と同じ値）なので使わない
+          const hasMax = {};
+          td.forEach((t, i) => {
+            const v = a.temps[i], d = t.slice(0, 10);
+            if (v === '') return;
+            if (t.slice(11, 13) === '00') { if (!hasMax[d]) day(t).min = +v; }
+            else { day(t).max = +v; hasMax[d] = true; }
+          });
+        }
+      }
+    }
+    // 週間予報で、足りないところ（明後日以降の気温や、1日の降水確率）を補う
+    const week = raw[1];
+    for (const ts of (week && week.timeSeries) || []) {
+      const td = ts.timeDefines;
+      for (const a of ts.areas) {
+        const c = a.area.code;
+        if (c === WX_CITY && a.tempsMax) td.forEach((t, i) => {
+          const d = day(t);
+          if (a.tempsMax[i] !== '' && d.max == null) d.max = +a.tempsMax[i];
+          if (a.tempsMin[i] !== '' && d.min == null) d.min = +a.tempsMin[i];
+        });
+        if (c === WX_AREA && a.weatherCodes) td.forEach((t, i) => {
+          const d = day(t);
+          if (!d.code) d.code = a.weatherCodes[i];
+          if (a.pops && a.pops[i] !== '' && d.popDay == null) d.popDay = +a.pops[i];
+        });
+      }
+    }
+    return { published: short.reportDatetime, days };
+  }
+
+  // 天気の絵。主な天気（コードの百の位）と、文にある「のち・時々」の天気を小さく添える
+  function wxIcon(code, text) {
+    const main = { '1': 'sun', '2': 'cloud', '3': 'rain', '4': 'snow' }[String(code)[0]] || '';
+    const E = { sun: '☀️', cloud: '☁️', rain: '☔', snow: '⛄' };
+    let sub = '';
+    if (text) {
+      if (main !== 'snow' && /雪/.test(text)) sub = 'snow';
+      else if (main !== 'rain' && main !== 'snow' && /雨/.test(text)) sub = 'rain';
+      else if (main === 'sun' && /くもり/.test(text)) sub = 'cloud';
+      else if (main === 'cloud' && /晴/.test(text)) sub = 'sun';
+    }
+    return { main: E[main] || '', sub: E[sub] || '' };
+  }
+
+  function wxCell(label, d, today, n) {
+    const c = el('div', 'wxd');
+    const top = el('div', 'top');
+    top.append(el('span', 'lb', label));
+    const ic = wxIcon(d.code, d.weather);
+    const icn = el('span', 'ic', ic.main);
+    if (ic.sub) icn.append(el('small', '', ic.sub));
+    top.append(icn);
+    const tp = el('span', 'tp');
+    if (d.obsNote) tp.title = d.obsNote;
+    if (d.min == null) { const hi = el('span', 'hi'); hi.append(el('small', '', '最高 '), d.max != null ? `${d.max}°` : '−'); tp.append(hi); }
+    else tp.append(el('span', 'hi', d.max != null ? `${d.max}°` : '−'), el('i', '', '/'), el('span', 'lo', `${d.min}°`));
+    top.append(tp);
+    c.append(top);
+    if (d.weather) { const tx = el('div', 'tx', d.weather); tx.title = d.weather; c.append(tx); }
+    const pp = el('div', 'pp');
+    if (d.pops) {
+      // 6〜12時を午前、12〜18時を午後、18〜24時を夜として出す。今日の過ぎた時間帯は「−」
+      [['06', '午前'], ['12', '午後'], ['18', '夜']].forEach(([h, name]) => {
+        const v = d.pops[h];
+        const s = el('span', '', name);
+        s.append(el('b', v == null ? 'none' : v >= 50 ? 'wet' : '', v == null ? '−' : `${v}%`));
+        pp.append(s);
+      });
+    } else if (d.popDay != null) {
+      const s = el('span', '', '降水');
+      s.append(el('b', d.popDay >= 50 ? 'wet' : '', `${d.popDay}%`));
+      pp.append(s);
+    }
+    if (pp.children.length) c.append(pp);
+    return c;
+  }
+
+  function renderWx(today, n) {
+    const box = document.getElementById('wx');
+    box.textContent = '';
+    if (!wx) return;
+    const tomorrow = addDays(today, 1);
+    let a = wx.days[today];
+    const b = wx.days[tomorrow];
+    if (!a && !b) return;   // 予報が古すぎる（今日・明日の分がない）ときは出さない
+    if (a && obs && obs.date === today) {
+      // 最高：予報があれば予報（ただし、もう予報より上がっていれば観測）。予報が消えた夕方以降は観測
+      let max = a.max;
+      if (obs.max != null) max = max == null ? Math.round(obs.max) : Math.max(max, Math.round(obs.max));
+      // 最低：予報には無いので、観測の0時から今までの最低
+      const min = a.min != null ? a.min : obs.min != null ? Math.round(obs.min) : null;
+      a = Object.assign({}, a, { max, min,
+        obsNote: `今日の最低は仙台の観測（0時から${+obs.at.slice(8, 10)}:${obs.at.slice(10, 12)}まで）` + (a.max == null ? '、最高も観測' : '') });
+    }
+    box.append(a ? wxCell('今日', a, today, n) : el('div'), b ? wxCell('明日', b, today, n) : el('div'));
+  }
+
+  async function loadAlerts() {
+    try {
+      const r = await fetch(ALERT_URL, { cache: 'no-cache' });
+      if (!r.ok) throw new Error(r.status);
+      const reports = await r.json();
+      const found = new Map();
+      for (const rep of Array.isArray(reports) ? reports : []) {
+        const items = ((rep.warning || {}).class20Items) || [];
+        for (const it of items) {
+          if (it.areaCode !== ALERT_AREA) continue;
+          for (const k of it.kinds || []) {
+            const def = ALERT_NAMES[k.code];
+            if (def && ALERT_ON.includes(k.status)) found.set(k.code, def);
+          }
+        }
+      }
+      alerts = [...found.values()].sort((a, b) => b[1] - a[1]);
+    } catch (_) { /* 取れないときは札を出さない（前の札は残す） */ }
+  }
+
+  async function loadWx() {
+    await loadAlerts();
+    try {
+      const r = await fetch(wxUrl, { cache: 'no-cache' });
+      if (!r.ok) throw new Error(r.status);
+      wx = parseWx(await r.json());
+      try { localStorage.setItem(WX_CACHE_KEY, JSON.stringify(wx)); } catch (_) {}
+    } catch (err) {
+      if (!wx) { try { const c = localStorage.getItem(WX_CACHE_KEY); if (c) wx = JSON.parse(c); } catch (_) {} }
+    }
+    await loadObs();
+    render(true);
+  }
+
+  // 仙台の観測：最新の時刻を調べ、その時刻を含む3時間ごとのファイルの、いちばん新しい記録を読む
+  async function loadObs() {
+    try {
+      let url = obsUrl;
+      if (!url) {
+        const t = (await (await fetch(OBS_BASE + 'latest_time.txt', { cache: 'no-cache' })).text()).trim();   // 例 2026-11-22T06:20:00+09:00
+        const m = t.match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2})/);
+        if (!m) throw new Error('time');
+        url = `${OBS_BASE}point/${OBS_POINT}/${m[1]}${m[2]}${m[3]}_${pad(Math.floor(+m[4] / 3) * 3)}.json`;
+      }
+      const r = await fetch(url, { cache: 'no-cache' });
+      if (!r.ok) throw new Error(r.status);
+      const d = await r.json();
+      const k = Object.keys(d).sort().pop();
+      // 0:00 ちょうどの記録の最高・最低は前の日の分なので使わない
+      if (!k || k.slice(8, 12) === '0000') { obs = null; return; }
+      const v = x => (Array.isArray(x) && x[0] != null && x[1] === 0) ? x[0] : null;   // [値, 品質]。品質0が正常
+      obs = { date: `${k.slice(0, 4)}-${k.slice(4, 6)}-${k.slice(6, 8)}`, at: k, max: v(d[k].maxTemp), min: v(d[k].minTemp) };
+    } catch (err) {
+      // 読めなければ前に読んだ観測のまま。日付が今日でなければ使われない（今日の最低は出さず、最高は予報だけ）
+    }
+  }
+
+  // 健診（一番町健診クリニック）の今日の状況を、女性・男性ごとに「午前・午後／午前のみ／休診」で出す
+  // 土曜は午後が無いので、やっている日は「午前のみ」
+  const clinicWord = (s, sat) => s === 'open' && !sat ? ['full', '午前・午後'] : (s === 'open' || s === 'pm_closed') ? ['am', '午前のみ'] : ['shut', '休診'];
   function renderClinic(today, n) {
     const box = document.getElementById('clinic');
     box.textContent = '';
-    box.classList.remove('done');
     const c = data && data.clinic;
     const st = c && c.days && c.days[today];
     if (!st || !st.some(Boolean)) return;
     const sat = n.wd === 6;
-    const kinds = st.map(s => !s ? 'unknown' : s === 'closed' ? 'closed' : (s === 'pm_closed' || sat) ? 'am' : 'open');
     box.append(el('span', 'h', '健診'));
-    const fs = el('div', 'fs');
-    kinds.forEach((k, i) => {
-      const f = el('div', 'f ' + k);
-      f.append(el('small', '', c.floors[i] || ''), el('span', 'mk ' + k, MARK[k]),
-        el('span', '', k === 'am' && sat ? '午前のみ（土曜）' : MARK_TEXT[k]));
+    const fs = el('span', 'fs');
+    if (st.every(s => clinicWord(s, sat)[0] === 'shut')) fs.append(el('b', 'shut', '休診'));
+    else st.forEach((s, i) => {
+      const [cls, word] = clinicWord(s, sat);
+      const f = el('span', 'f', (c.floors[i] || '').replace(/（.*/, ''));
+      f.append(el('b', cls, word));
       fs.append(f);
     });
     box.append(fs);
-    // 受付の終わり：午後ありは 14:30、午前のみは 11:45（土曜は 10:00）
-    if (kinds.every(k => k === 'closed' || k === 'unknown')) { box.append(el('span', 'end', '')); return; }
-    const endMin = kinds.includes('open') ? 14 * 60 + 30 : sat ? 10 * 60 : 11 * 60 + 45;
-    const nowMin = n.h * 60 + n.mi;
-    const end = el('span', 'end');
-    if (nowMin > endMin) { box.classList.add('done'); end.textContent = '本日の\n受付終了'; }
-    else end.textContent = `受付\n〜${Math.floor(endMin / 60)}:${pad(endMin % 60)}`;
-    end.style.whiteSpace = 'pre';
-    box.append(end);
   }
 
-  function renderNext(today) {
-    const nx = document.getElementById('next');
-    nx.textContent = '';
-    if (data) {
-      const tomorrow = addDays(today, 1);
-      const S = srcMap();
-      const list = data.events.filter(e => e.start === tomorrow);
-      const cont = data.events.filter(e => e.start < tomorrow && tomorrow <= e.end).length;
-      const box = el('div', 'next');
-      box.append(el('div', 'h', list.length ? `明日 ${md(tomorrow)} · ${list.length}件` + (cont ? `（ほか会期中 ${cont}件）` : '') : `明日 ${md(tomorrow)} · 新しい予定なし`));
-      list.slice(0, 3).forEach(e => {
-        const t = parseTime(e.time);
-        const r = el('div', 'row');
-        r.append(dot((S[e.s] || {}).color || '#adb5bd'), el('span', 'name', e.title), el('span', 'when', t ? `${t.h}:${pad(t.m)}` : ''));
-        box.append(r);
+  // 定禅寺通りの大きな祭り（光のページェント・青葉まつり など）。開催中は今日の時間、近づいたら「○日から」と予告する
+  function renderMajors(today) {
+    const box = document.getElementById('majors');
+    box.textContent = '';
+    const until = addDays(today, MAJOR_AHEAD);
+    const list = ((data && data.events) || []).filter(e => e.major && e.end >= today && e.start <= until)
+      .sort((a, b) => a.start.localeCompare(b.start));
+    for (const e of list) {
+      const b = el('div', 'major'), mb = el('div', 'mb');
+      b.append(mb);
+      mb.append(el('b', 'mt', e.title));
+      const sub = el('span', 'ms');
+      const wd = ds => WEEK[dowOfIso(ds)];
+      const venue = venueShort(e.venue);
+      let when, rest = [];
+      if (e.start <= today) {
+        const t = parseTime(timeOn(e, today));
+        when = `今日 ${t ? `${hm(t)}${t.end ? '〜' + hm(t.end) : ''}` : ''}`.trim() + (t && /ページェント/.test(e.title) ? ' 点灯' : '');
+        if (e.end > e.start) rest.push(e.end === today ? '今日まで' : `${md(e.end)}（${wd(e.end)}）まで`);
+      } else {
+        const day = e.start === addDays(today, 1) ? '明日' : `${md(e.start)}（${wd(e.start)}）`;
+        when = e.end > e.start ? `${day}から` : day;
+        if (e.end > e.start) rest.push(`${md(e.end)}（${wd(e.end)}）まで`);
+      }
+      sub.append(el('b', 'mw', when));
+      if (venue) rest.push(venue);
+      rest.forEach(r => sub.append(document.createTextNode(' · '), el('span', 'nw', r)));
+      mb.append(sub);
+      if (e.kisei) mb.append(kiseiLine(e.kisei));
+      box.append(e.url ? linkTo(b, e.url) : b);
+    }
+    box.style.display = list.length ? '' : 'none';
+  }
+
+  // 「両側全車線 9:45〜11:55」→「定禅寺通 9:45〜11:55（両側全車線）」
+  function jozenjiText(j) {
+    const m = j.match(/^(\S*車線)\s+(.+)$/);
+    return m ? `定禅寺通 ${m[2]}（${m[1]}）` : `定禅寺通 ${j}`;
+  }
+  // 交通規制の一行（全体の時間＋規制図。定禅寺通の規制が分かるときは添える）。規制図は別に開く
+  function kiseiLine(k) {
+    const r = el('span', 'mk');
+    r.append(el('b', '', '交通規制'), document.createTextNode(' ' + [k.area, k.time].filter(Boolean).join(' ')));
+    if (k.jozenji) r.append(document.createTextNode(' · ' + jozenjiText(k.jozenji)));
+    if (k.url) {
+      const a = el('a', 'mapl', '規制図 ›');
+      a.href = k.url; a.target = '_blank'; a.rel = 'noopener';
+      a.addEventListener('click', ev => ev.stopPropagation());
+      r.append(' ', a);
+    }
+    return r;
+  }
+
+  // これからの1週間（明日〜6日後）。日ごとに、その日に始まる予定を並べる
+  const CL_WORD = { full: '午前・午後', am: '午前のみ', shut: '休診' };
+  const SHORT = { rensa: 'Rensa', 'miyagi-hall': 'エレクトロンホール', mitsukoshi: '三越', kotodai: '勾当台公園' };
+  const shortVenue = (sid, S) => SHORT[sid] || (S[sid] || {}).name || '';
+  function renderAhead(today) {
+    const box = document.getElementById('ahead');
+    box.textContent = '';
+    if (!data) return;
+    const S = srcMap();
+    const c = data.clinic;
+    box.append(el('div', 'sech', 'これからの1週間'));
+    const scroll = matchMedia(SCROLL_MQ).matches;   // スマホは高さを気にせず7日分すべて
+    const fits = () => scroll || box.scrollHeight <= box.clientHeight + 1;
+    for (let k = 1; k <= 7; k++) {
+      const day = addDays(today, k);
+      const [y, m, d] = day.split('-').map(Number);
+      const wd = new Date(Date.UTC(y, m - 1, d)).getUTCDay();
+      const g = el('div', 'dayg' + (k === 1 ? ' tmr' : ''));   // 明日は大きく、明後日以降は控えめに
+      const hol = holidayName(day);
+      const hd = el('div', 'dayh' + (wd === 0 || hol ? ' sun' : wd === 6 ? ' sat' : ''), `${k === 1 ? '明日 ' : ''}${m}/${d}（${WEEK[wd]}）`);
+      if (hol) hd.append(el('span', 'hol', hol));
+      const st = c && c.days && c.days[day];
+      if (st && st.some(Boolean)) {
+        const cl = el('span', 'cl');
+        cl.append(el('span', '', '健診 '));
+        st.forEach((s, i) => {
+          const kind = s === 'open' && wd !== 6 ? 'full' : (s === 'open' || s === 'pm_closed') ? 'am' : 'shut';
+          if (i) cl.append(document.createTextNode(' · '));
+          cl.append(document.createTextNode((c.floors[i] || '').replace(/（.*/, '').replace('性', '') + ' '), el('b', kind, CL_WORD[kind]));
+        });
+        if (st.every(s => s === 'closed')) { cl.className = 'cl off'; cl.textContent = '健診 休診'; }
+        hd.append(cl);
+      }
+      g.append(hd);
+      const list = data.events.filter(e => e.start === day && (S[e.s] || {}).kind !== 'clinic')
+        .map(e => ({ e, t: parseTime(timeOn(e, day)) }))
+        .sort((a, b) => (a.t ? mins(a.t) : -1) - (b.t ? mins(b.t) : -1));
+      // 1週間の欄に並ぶのは、その日に始まる予定だけ。会期中の催しがあるかで文言を分ける
+      if (!list.length) {
+        const cont = data.events.some(e => e.start < day && day <= e.end && (S[e.s] || {}).kind !== 'clinic');
+        g.append(el('div', 'anone', cont ? '会期中の催しのみ' : '予定なし'));
+      }
+      const rows = list.map(({ e, t }) => {
+        const r = el('div', 'arow' + (e.major ? ' amajor' : ''));
+        r.append(el('span', 'when', t ? hm(t) : e.end > e.start ? `〜${md(e.end)}` : '終日'),
+          dot((S[e.s] || {}).color || '#adb5bd'), el('span', 'name', e.title),
+          el('span', 'vn', (e.major ? venueShort(e.venue) : shortVenue(e.s, S)) + (t && t.open ? ` · 開場${hm(t.open)}` : '')));
+        return r;
       });
-      nx.append(box);
+      rows.forEach(r => g.append(r));
+      box.append(g);
+      if (!fits()) {
+        // 入りきらない分は後ろから外して「ほか n 件」にまとめ、そこで終わる。見出しすら入らなければ、その日ごと出さない
+        const left = [...g.querySelectorAll('.arow')];
+        const more = el('div', 'amore');
+        g.append(more);
+        let hidden = 0;
+        while (!fits() && left.length) { left.pop().remove(); more.textContent = `ほか ${++hidden} 件`; }
+        if (!hidden) more.remove();
+        if (!fits()) box.removeChild(g);
+        break;
+      }
     }
   }
 
@@ -439,12 +1051,15 @@ footer .fl #status{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
     render(true);
   }
 
-  // 画面が消えないようにする（対応していない環境では何もしない）
+  // 画面が消えないようにする（対応していない環境では何もしない）。
+  // タブレットの置きっぱなし用だった機能。各自のスマホで見る使い方になったので止めている（true で戻る）
+  const KEEP_AWAKE = false;
   let lock = null;
   async function keepAwake() {
+    if (!KEEP_AWAKE) return;
     try { if ('wakeLock' in navigator && document.visibilityState === 'visible') lock = await navigator.wakeLock.request('screen'); } catch (_) {}
   }
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { keepAwake(); load(); } });
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { keepAwake(); load(); loadWx(); } });
 
   // 毎日決まった時刻にページを読み直して、ページ自体の更新も取り込む
   const bootDay = nowJST().d;
@@ -454,12 +1069,35 @@ footer .fl #status{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
   }, 60e3);
 
   setInterval(() => render(false), 15e3);
-  setInterval(load, REFETCH_MIN * 60e3);
+  setInterval(() => { load(); loadWx(); }, REFETCH_MIN * 60e3);
   window.addEventListener('resize', () => render(true));
-  load(); keepAwake();
+  load(); loadWx(); keepAwake();
   if ('serviceWorker' in navigator && location.protocol === 'https:') {
     navigator.serviceWorker.register('sw.js').catch(() => {});
   }
+})();
+</script>
+<script>
+// 「◐ 表示」のメニュー
+(function () {
+  var btn = document.getElementById('thbtn'), menu = document.getElementById('thmenu');
+  if (!btn || !menu) return;
+  function sync() {
+    var p = window.jzTheme.pref();
+    menu.querySelectorAll('[data-v]').forEach(function (b) {
+      var on = b.getAttribute('data-v') === p;
+      b.classList.toggle('on', on); b.setAttribute('aria-checked', on ? 'true' : 'false');
+      b.querySelector('.ck').textContent = on ? '✓' : '';
+    });
+  }
+  function open(v) { menu.hidden = !v; btn.setAttribute('aria-expanded', v ? 'true' : 'false'); if (v) sync(); }
+  btn.addEventListener('click', function (e) { e.stopPropagation(); open(menu.hidden); });
+  menu.addEventListener('click', function (e) {
+    var b = e.target.closest('[data-v]'); if (!b) return;
+    window.jzTheme.set(b.getAttribute('data-v')); sync(); open(false);
+  });
+  document.addEventListener('click', function (e) { if (!menu.hidden && !menu.contains(e.target)) open(false); });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') open(false); });
 })();
 </script>
 </body>
