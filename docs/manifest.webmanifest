@@ -1,6 +1,6 @@
 {
-  "name": "定禅寺通りイベントカレンダー（Claude版）",
-  "short_name": "定禅寺Claude版",
+  "name": "定禅寺カレンダー(Claude版)",
+  "short_name": "定禅寺カレンダー(Claude版)",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
